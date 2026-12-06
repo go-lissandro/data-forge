@@ -14,7 +14,7 @@ import java.util.Locale;
  * Tendência  (35): preço acima da média de 200 dias (20) + média de 50 acima da de 200 (15)
  * Momentum   (25): variação de 90 dias (15) + variação de 30 dias (10), em escala linear
  * RSI 14     (20): 50–70 saudável (20) · 70–80 aquecido (12) · 40–50 neutro (10) · >80 (5) · <40 (0)
- * Máxima     (20): distância da máxima do período: até 10% (20) · 25% (14) · 50% (7) · mais (0)
+ * Máxima     (20): distância da máxima de 1 ano: até 10% (20) · 25% (14) · 50% (7) · mais (0)
  * </pre>
  */
 @Component
@@ -22,6 +22,8 @@ public class BullScoreCalculator {
 
     public static final int MIN_HISTORY = 200;
     private static final int CHART_DAYS = 180;
+    /** Janela da "máxima do período": 1 ano. */
+    private static final int HIGH_WINDOW = 365;
 
     public CoinAnalysis analyze(String coinId, List<PricePoint> history) {
         if (history.size() < MIN_HISTORY) {
@@ -36,7 +38,7 @@ public class BullScoreCalculator {
         double rsi = Indicators.rsi(prices, 14);
         double change30 = Indicators.changePercent(prices, 30);
         double change90 = Indicators.changePercent(prices, 90);
-        double drawdown = Indicators.drawdownFromHighPercent(prices);
+        double drawdown = Indicators.drawdownFromHighPercent(prices.subList(Math.max(0, prices.size() - HIGH_WINDOW), prices.size()));
         double distance200 = (price / sma200 - 1) * 100;
         boolean goldenCross = sma50 > sma200;
 
@@ -54,6 +56,22 @@ public class BullScoreCalculator {
                 change30, change90, drawdown, distance200, goldenCross, score, phase,
                 new CoinAnalysis.ScoreComponents(round1(trend), round1(momentum), rsiPoints, nearHigh),
                 signals, prices.subList(Math.max(0, prices.size() - CHART_DAYS), prices.size()));
+    }
+
+    /**
+     * Score de cada um dos últimos {@code lastDays} dias, usando para cada dia só os preços até ele
+     * (sem olhar o futuro). Dias sem 200 dias de histórico antes deles ficam de fora.
+     * A distância da máxima usa a janela de 365 dias até o dia, como na análise diária.
+     */
+    public List<ScorePoint> scoreSeries(String coinId, List<PricePoint> history, int lastDays) {
+        List<ScorePoint> series = new ArrayList<>();
+        int first = Math.max(MIN_HISTORY, history.size() - lastDays);
+        for (int end = first; end <= history.size(); end++) {
+            List<PricePoint> window = history.subList(Math.max(0, end - HIGH_WINDOW), end);
+            if (window.size() < MIN_HISTORY) continue;
+            series.add(ScorePoint.of(analyze(coinId, window)));
+        }
+        return series;
     }
 
     static MarketPhase phase(int score, double rsi, double distanceFromSma200) {

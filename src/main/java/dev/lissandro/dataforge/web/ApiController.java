@@ -1,47 +1,96 @@
 package dev.lissandro.dataforge.web;
 
-import dev.lissandro.dataforge.analysis.CoinAnalysis;
+import dev.lissandro.dataforge.backtest.BacktestResult;
+import dev.lissandro.dataforge.backtest.BacktestService;
+import dev.lissandro.dataforge.cycle.CycleRecord;
+import dev.lissandro.dataforge.cycle.CycleService;
+import dev.lissandro.dataforge.history.HistoryService;
+import dev.lissandro.dataforge.history.MarketScoreDay;
+import dev.lissandro.dataforge.history.ScoreRecord;
 import dev.lissandro.dataforge.service.AnalysisService;
+import dev.lissandro.dataforge.service.CoinReport;
 import dev.lissandro.dataforge.service.MarketOverview;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api")
 public class ApiController {
 
-    private final AnalysisService service;
+    private static final int MAX_DAYS = 3650;
 
-    public ApiController(AnalysisService service) {
-        this.service = service;
+    private final AnalysisService analysis;
+    private final HistoryService history;
+    private final CycleService cycle;
+    private final BacktestService backtest;
+    private final Clock clock;
+
+    public ApiController(AnalysisService analysis, HistoryService history, CycleService cycle,
+                         BacktestService backtest, Clock clock) {
+        this.analysis = analysis;
+        this.history = history;
+        this.cycle = cycle;
+        this.backtest = backtest;
+        this.clock = clock;
     }
 
-    /** Termômetro geral do mercado. */
+    /** Termômetro geral do mercado, com Fear &amp; Greed e dominância do BTC. */
     @GetMapping("/overview")
     public MarketOverview overview() {
-        return service.overview();
+        return analysis.overview();
+    }
+
+    /** Score médio do mercado por dia. */
+    @GetMapping("/overview/history")
+    public List<MarketScoreDay> overviewHistory(@RequestParam(defaultValue = "365") int days) {
+        return history.marketHistory(since(days));
     }
 
     /** Todas as moedas, da mais forte para a mais fraca. */
     @GetMapping("/coins")
-    public List<CoinAnalysis> coins() {
-        return service.coins();
+    public List<CoinReport> coins() {
+        return analysis.coins();
     }
 
     @GetMapping("/coins/{id}")
-    public ResponseEntity<CoinAnalysis> coin(@PathVariable String id) {
-        return ResponseEntity.of(service.coin(id));
+    public ResponseEntity<CoinReport> coin(@PathVariable String id) {
+        return ResponseEntity.of(analysis.coin(id));
     }
 
-    /** Força uma atualização agora (com a CoinGecko grátis, leva alguns segundos por moeda). */
+    /** Score guardado de uma moeda por dia. */
+    @GetMapping("/coins/{id}/history")
+    public List<ScoreRecord> coinHistory(@PathVariable String id, @RequestParam(defaultValue = "365") int days) {
+        return history.coinHistory(id, since(days));
+    }
+
+    /** Fear &amp; Greed e dominância do BTC por dia. */
+    @GetMapping("/cycle/history")
+    public List<CycleRecord> cycleHistory(@RequestParam(defaultValue = "365") int days) {
+        return cycle.history(since(days));
+    }
+
+    /** Score de todos os dias desde 2017 (ou desde que a moeda existe) e o que o preço fez depois de cada fase. */
+    @GetMapping("/backtest/{id}")
+    public ResponseEntity<BacktestResult> backtest(@PathVariable String id) {
+        return ResponseEntity.of(backtest.run(id));
+    }
+
+    /** Força uma atualização agora. */
     @PostMapping("/refresh")
     public MarketOverview refresh() {
-        return service.refresh();
+        return analysis.refresh();
+    }
+
+    private LocalDate since(int days) {
+        return LocalDate.now(clock).minusDays(Math.max(1, Math.min(days, MAX_DAYS)));
     }
 }

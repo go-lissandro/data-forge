@@ -20,7 +20,8 @@ public class DemoDataSource implements MarketDataSource {
     }
 
     @Override
-    public List<PricePoint> dailyHistory(String coinId, int days) {
+    public List<PricePoint> dailyHistory(Coin coin, int days) {
+        String coinId = coin.id();
         LocalDate today = LocalDate.now(clock);
         Random random = new Random(coinId.hashCode() * 31L + today.toEpochDay());
         double drift = (random.nextDouble() - 0.35) * 0.006;   // tendência diária: mais altas que baixas

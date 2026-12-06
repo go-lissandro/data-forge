@@ -1,27 +1,56 @@
 server:
-  port: 8080
+  port: ${PORT:8080}
+
+spring:
+  datasource:
+    # padrão: banco H2 num arquivo local (pasta ./data). Para Postgres, defina
+    # SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME e SPRING_DATASOURCE_PASSWORD.
+    url: jdbc:h2:file:./data/dataforge;AUTO_SERVER=TRUE
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
 
 dataforge:
-  # coingecko = preços reais (precisa de internet) | demo = dados simulados
-  source: ${DATAFORGE_SOURCE:coingecko}
+  # binance = preços reais, sem chave, histórico desde 2017 (padrão)
+  # coingecko = preços reais, plano grátis limitado a 365 dias e poucas requisições por minuto
+  # demo = dados simulados, sem internet
+  source: ${DATAFORGE_SOURCE:binance}
   vs-currency: usd
-  history-days: 365
+  history-days: 600
+  backfill-days: 365
+  cycle-enabled: ${DATAFORGE_CYCLE:true}
   coins:
-    - bitcoin
-    - ethereum
-    - solana
-    - binancecoin
-    - ripple
-    - cardano
-    - avalanche-2
-    - chainlink
-    - dogecoin
-    - sui
-  # atualiza a cada 6 horas (dados diários não mudam muito mais rápido que isso)
+    - { id: bitcoin,     symbol: BTCUSDT }
+    - { id: ethereum,    symbol: ETHUSDT }
+    - { id: solana,      symbol: SOLUSDT }
+    - { id: binancecoin, symbol: BNBUSDT }
+    - { id: ripple,      symbol: XRPUSDT }
+    - { id: cardano,     symbol: ADAUSDT }
+    - { id: avalanche-2, symbol: AVAXUSDT }
+    - { id: chainlink,   symbol: LINKUSDT }
+    - { id: dogecoin,    symbol: DOGEUSDT }
+    - { id: sui,         symbol: SUIUSDT }
+  # atualiza a cada 6 horas
   refresh-cron: "0 0 */6 * * *"
+  binance:
+    # espelho oficial de dados públicos da Binance (funciona onde api.binance.com é bloqueada)
+    base-url: https://data-api.binance.vision
   coingecko:
     base-url: https://api.coingecko.com/api/v3
-    # opcional: chave grátis do plano Demo (coingecko.com/api) para limites maiores
     api-key: ${COINGECKO_API_KEY:}
-    # o plano grátis aceita poucas requisições por minuto; pausa entre moedas
-    pause-millis: 2500
+    pause-millis: 7000
+  fear-greed:
+    base-url: https://api.alternative.me

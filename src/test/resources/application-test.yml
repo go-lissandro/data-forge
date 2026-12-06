@@ -1,0 +1,12 @@
+# Perfil de testes: sem internet, banco em memória, 3 moedas com dados demo.
+spring:
+  datasource:
+    url: jdbc:h2:mem:dataforge-test;DB_CLOSE_DELAY=-1
+dataforge:
+  source: demo
+  cycle-enabled: false
+  backfill-days: 60
+  coins:
+    - { id: bitcoin,  symbol: BTCUSDT }
+    - { id: ethereum, symbol: ETHUSDT }
+    - { id: solana,   symbol: SOLUSDT }

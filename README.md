@@ -1,10 +1,13 @@
 # Data Forge
 
+![CI](https://github.com/go-lissandro/data-forge/actions/workflows/ci.yml/badge.svg)
+
 Termômetro do bull market em Java. Busca o histórico diário de preços de criptomoedas, calcula
 indicadores clássicos de ciclo e dá a cada moeda um **Bull Score de 0 a 100** e uma **fase do
-mercado**. Mostra o resultado num painel web e numa API REST.
+mercado**. Guarda o histórico, mostra Fear & Greed e dominância do BTC, e tem um **backtest** que
+mede como o score se comportou desde 2018.
 
-![Painel no modo demo](docs/painel-demo.png)
+![Painel](docs/painel.png)
 
 > Indicador técnico para estudo. Não é recomendação de investimento.
 
@@ -13,18 +16,38 @@ mercado**. Mostra o resultado num painel web e numa API REST.
 Precisa de Java 21 e Maven.
 
 ```bash
-# dados reais da CoinGecko (precisa de internet)
 mvn spring-boot:run
-
-# dados simulados, sem internet
-DATAFORGE_SOURCE=demo mvn spring-boot:run
 ```
 
-Depois abra http://localhost:8080.
+Abra http://localhost:8080. Na primeira vez, ele busca 600 dias de preço de cada moeda na Binance
+e preenche 1 ano de histórico de scores. Isso leva uns 15 segundos.
 
-Na primeira subida com a CoinGecko, a análise leva uns 25 segundos, porque o plano grátis aceita
-poucas requisições por minuto e há uma pausa entre as moedas. Se precisar de limites maiores,
-crie uma chave grátis do plano Demo em coingecko.com/api e rode com `COINGECKO_API_KEY=sua-chave`.
+Com Docker (aplicação + Postgres):
+
+```bash
+docker compose up -d
+```
+
+Sem internet, com dados simulados:
+
+```bash
+DATAFORGE_SOURCE=demo DATAFORGE_CYCLE=false mvn spring-boot:run
+```
+
+## O que tem
+
+| Página / recurso | O que mostra |
+|---|---|
+| **Hoje** (`/`) | score médio e fase do mercado, evolução do score médio em 1 ano, Fear & Greed, dominância do BTC, e um cartão por moeda com score, fase, desde quando está nela e variação em 30 dias |
+| **Backtest** (`/backtest.html`) | preço desde 2018 colorido pela fase de cada dia, score diário, Fear & Greed diário e o que o preço fez nos 30/90/180 dias seguintes a cada fase |
+
+### Fontes de dados
+
+| Fonte | Para quê | Chave |
+|---|---|---|
+| Binance (`data-api.binance.vision`) | preços diários, histórico desde 2017 (padrão) | não precisa |
+| CoinGecko | dominância do BTC; opcionalmente preços (`DATAFORGE_SOURCE=coingecko`, plano grátis limitado a 365 dias e poucas requisições) | opcional (`COINGECKO_API_KEY`) |
+| alternative.me | índice Fear & Greed, histórico desde 2018 | não precisa |
 
 ## Bull Score
 
@@ -37,42 +60,85 @@ crie uma chave grátis do plano Demo em coingecko.com/api e rode com `COINGECKO_
 
 **Fases:** Bear (< 30) · Acumulação (30–49) · Bull inicial (50–69) · Bull (≥ 70).
 Vira **Euforia** quando o RSI passa de 80 e o preço está mais de 60% acima da média de 200 dias.
-A fase do mercado usa a média dos scores (e vira Euforia se metade das moedas estiver em euforia).
+
+## O que o backtest mostrou
+
+Bitcoin, março de 2018 a dezembro de 2026 (3.200 dias), retorno médio nos 90 dias seguintes:
+
+| Fase | % do tempo | Retorno em 90 dias | Subiu em 90 dias |
+|---|---|---|---|
+| Bear | 34% | +6,4% | 48% |
+| Acumulação | 15% | +15,7% | 55% |
+| Bull inicial | 13% | +16,6% | 63% |
+| Bull | 37% | +18,3% | 56% |
+| Euforia | 1% | +61,1% | 83% |
+| **Qualquer dia** | 100% | **+14,0%** | 54% |
+
+Leitura honesta: o score **descreve bem a tendência** (marcou Bear em 2018 e 2022, Bull em 2020–21
+e 2023–25), mas **prevê pouco**. Depois de dias em Bull o retorno foi só um pouco acima da média,
+e os melhores pontos de compra (fundos de dez/2018 e nov/2022) tinham score 0. É o atraso típico
+de indicadores de tendência. "Euforia" teve poucos dias (30), cedo demais para concluir algo.
 
 ## API
 
 | Método | Caminho | O que faz |
 |---|---|---|
-| GET | `/api/overview` | score médio, fase do mercado, quantas moedas em cada fase, falhas |
+| GET | `/api/overview` | score médio, fase, variação em 30 dias, Fear & Greed, dominância, falhas |
+| GET | `/api/overview/history?days=365` | score médio do mercado por dia |
 | GET | `/api/coins` | análise de todas as moedas, da mais forte para a mais fraca |
-| GET | `/api/coins/{id}` | uma moeda (id da CoinGecko, ex.: `bitcoin`) |
+| GET | `/api/coins/{id}` | uma moeda (ex.: `bitcoin`) |
+| GET | `/api/coins/{id}/history?days=365` | score guardado da moeda por dia |
+| GET | `/api/cycle/history?days=365` | Fear & Greed e dominância por dia |
+| GET | `/api/backtest/{id}` | score de cada dia desde 2018 e estatísticas por fase |
 | POST | `/api/refresh` | atualiza agora |
+| GET | `/actuator/health` | saúde da aplicação (para o deploy) |
 
 Os dados se atualizam sozinhos a cada 6 horas.
 
 ## Configuração
 
-Em `src/main/resources/application.yml`:
+Em `src/main/resources/application.yml`, ou por variável de ambiente:
 
-- `dataforge.coins`: lista de moedas (ids da CoinGecko)
-- `dataforge.vs-currency`: moeda de cotação (`usd`, `brl`...)
-- `dataforge.refresh-cron`: frequência da atualização automática
-- `dataforge.source`: `coingecko` ou `demo` (ou a variável `DATAFORGE_SOURCE`)
+| Variável | Padrão | O que faz |
+|---|---|---|
+| `DATAFORGE_SOURCE` | `binance` | `binance`, `coingecko` ou `demo` |
+| `DATAFORGE_CYCLE` | `true` | busca Fear & Greed e dominância |
+| `COINGECKO_API_KEY` | vazio | chave grátis do plano Demo da CoinGecko |
+| `SPRING_DATASOURCE_URL` | H2 em `./data` | ex.: `jdbc:postgresql://host:5432/dataforge` |
+| `SPRING_DATASOURCE_USERNAME` / `_PASSWORD` | `sa` / vazio | credenciais do banco |
+| `PORT` | `8080` | porta HTTP (Render e Railway definem sozinhos) |
+
+As moedas ficam em `dataforge.coins` no `application.yml` (id da CoinGecko + par na Binance).
+
+## Deploy
+
+A imagem Docker roda em qualquer lugar que aceite container. Três caminhos:
+
+- **VPS (recomendado para rodar 24h):** copie o projeto e rode `docker compose up -d`. Defina
+  `POSTGRES_PASSWORD` num arquivo `.env` ao lado do `docker-compose.yml`.
+- **Render / Railway:** crie um serviço a partir deste repositório (eles usam o `Dockerfile`) e
+  um Postgres gerenciado; passe `SPRING_DATASOURCE_URL`, `_USERNAME` e `_PASSWORD`. No plano
+  grátis do Render o serviço dorme sem acesso, então as atualizações automáticas param.
+- **Só a imagem:** `docker build -t data-forge .` e
+  `docker run -p 8080:8080 -v dataforge-data:/app/data data-forge` (usa H2 no volume).
+
+O GitHub Actions roda os testes e o build da imagem a cada push (`.github/workflows/ci.yml`).
 
 ## Estrutura
 
 ```
 src/main/java/dev/lissandro/dataforge/
-├── market/     fontes de preço (CoinGecko e demo)
+├── market/     fontes de preço (Binance, CoinGecko, demo)
 ├── analysis/   indicadores, Bull Score e fases
-├── service/    atualização agendada e resultado em memória
+├── history/    histórico dos scores no banco
+├── cycle/      Fear & Greed e dominância do BTC
+├── backtest/   score dia a dia desde 2018 e estatísticas por fase
+├── service/    atualização agendada e visão geral
 └── web/        API REST
-src/main/resources/static/index.html   painel
+src/main/resources/static/   painéis (Hoje e Backtest)
 ```
 
-## Próximos passos possíveis
+## Próximos passos
 
-- Guardar o histórico dos scores num banco (Postgres/H2) para ver a evolução do ciclo
-- Alertas no Telegram quando uma moeda muda de fase
-- Indicadores de ciclo do Bitcoin: dominância, MVRV, Fear & Greed
-- Backtest: como o score se comportou nos ciclos de 2017, 2021 e 2024
+- Alertas no Telegram quando uma moeda muda de fase (a planejar)
+- Calibrar o score com o backtest: hoje ele zera em bear profundo e perde resolução nos fundos

@@ -6,12 +6,11 @@ import java.util.List;
 public interface MarketDataSource {
 
     /**
-     * Histórico diário, do dia mais antigo para o mais recente.
+     * Histórico diário, do dia mais antigo para o mais recente. O último ponto é o preço atual.
      *
-     * @param coinId id da moeda (padrão da CoinGecko)
-     * @param days   quantidade de dias
+     * @param days quantidade de dias; a fonte pode devolver menos se a moeda for mais nova
      */
-    List<PricePoint> dailyHistory(String coinId, int days);
+    List<PricePoint> dailyHistory(Coin coin, int days);
 
     /** Nome curto da fonte, mostrado no painel. */
     String name();

@@ -14,6 +14,7 @@ import java.util.Map;
 
 /**
  * Busca preços reais na API pública da CoinGecko (endpoint market_chart, intervalo diário).
+ * O plano grátis limita o histórico a 365 dias e aceita poucas requisições por minuto.
  */
 public class CoinGeckoDataSource implements MarketDataSource {
 
@@ -31,7 +32,8 @@ public class CoinGeckoDataSource implements MarketDataSource {
     }
 
     @Override
-    public List<PricePoint> dailyHistory(String coinId, int days) {
+    public List<PricePoint> dailyHistory(Coin coin, int days) {
+        String coinId = coin.id();
         JsonNode body;
         try {
             body = client.get()

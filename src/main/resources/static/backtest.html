@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Forge · Backtest</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Data Forge <span>· backtest</span></h1>
+    <nav class="tabs"><a href="./">Hoje</a><a href="backtest.html" class="active">Backtest</a></nav>
+    <div><select id="coin" aria-label="Moeda"></select></div>
+  </header>
+  <div id="banners"></div>
+  <p class="note" id="status">Calculando o score de cada dia desde 2017…</p>
+
+  <section id="content" hidden>
+    <div class="panel" style="margin-top:16px">
+      <h3 id="priceTitle">Preço (escala log), colorido pela fase do dia</h3>
+      <div id="priceChart"></div>
+      <div id="legend"></div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h3>Bull Score por dia</h3>
+      <div id="scoreChart"></div>
+    </div>
+    <div class="panel" style="margin-top:16px" id="fgPanel">
+      <h3>Fear &amp; Greed por dia (0 = medo extremo, 100 = ganância extrema)</h3>
+      <div id="fgChart"></div>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <h3>O que o preço fez depois de cada fase</h3>
+      <p class="note" style="margin:0 0 12px">
+        Retorno médio a partir de cada dia em que a moeda estava na fase. Compare com a última linha,
+        que é a média de todos os dias (comprar num dia qualquer). Uma fase só "prevê" algo se ficar
+        claramente acima ou abaixo dela.
+      </p>
+      <table class="stats">
+        <thead><tr>
+          <th>Fase</th><th>Dias</th><th>% do tempo</th><th>30 dias</th><th>90 dias</th><th>180 dias</th>
+          <th>Subiu em 90d</th><th>Pior em 90d</th>
+        </tr></thead>
+        <tbody id="stats"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    O score de cada dia usa só os preços até aquele dia, sem olhar o futuro. A Binance tem dados
+    desde agosto de 2017 e o score precisa de 200 dias, então o backtest começa em março de 2018.
+    Resultados passados não garantem nada sobre o futuro.
+  </footer>
+</main>
+
+<script src="common.js"></script>
+<script>
+const select = document.getElementById('coin');
+
+function statsRow(s, isBaseline) {
+  const tr = el('tr', isBaseline ? { class: 'baseline' } : {});
+  const name = el('td');
+  if (isBaseline) {
+    name.textContent = 'Todos os dias';
+  } else {
+    name.appendChild(el('i', { style: `display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:${PHASE_COLORS[s.phase]}` }));
+    name.appendChild(document.createTextNode(PHASE_LABELS[s.phase]));
+  }
+  tr.appendChild(name);
+  tr.appendChild(el('td', {}, s.days));
+  tr.appendChild(el('td', {}, `${(s.share * 100).toFixed(0)}%`));
+  [s.avgReturn30d, s.avgReturn90d, s.avgReturn180d].forEach(v => tr.appendChild(el('td', {}, fmtPct(v))));
+  tr.appendChild(el('td', {}, s.positive90d === null ? '–' : `${Math.round(s.positive90d * 100)}%`));
+  tr.appendChild(el('td', {}, fmtPct(s.worst90d)));
+  return tr;
+}
+
+function logTicks(min, max) {
+  const ticks = [];
+  for (let e = Math.floor(Math.log10(min)); e <= Math.ceil(Math.log10(max)); e++) {
+    [1, 2, 5].forEach(m => ticks.push(m * Math.pow(10, e)));
+  }
+  return ticks.filter(t => t >= min * 0.8 && t <= max * 1.2);
+}
+
+function compactMoney(v) {
+  if (v >= 1000) return `$${(v / 1000).toLocaleString('pt-BR')}k`;
+  return `$${v.toLocaleString('pt-BR')}`;
+}
+
+async function load(coinId) {
+  const status = document.getElementById('status');
+  const content = document.getElementById('content');
+  const banners = document.getElementById('banners');
+  banners.replaceChildren();
+  status.hidden = false;
+  status.textContent = `Calculando o score de cada dia para ${coinName(coinId)}…`;
+  content.hidden = true;
+  let r;
+  try {
+    r = await getJson(`api/backtest/${encodeURIComponent(coinId)}`);
+  } catch (e) {
+    status.hidden = true;
+    banners.appendChild(el('p', { class: 'banner error' }, `Não foi possível calcular o backtest: ${e.message}`));
+    return;
+  }
+  if (r.source === 'demo') {
+    banners.appendChild(el('p', { class: 'banner demo' }, 'Modo demo: preços SIMULADOS, o backtest não significa nada.'));
+  }
+  status.hidden = true;
+  content.hidden = false;
+
+  const prices = r.series.map(p => p.price);
+  const min = Math.min(...prices), max = Math.max(...prices);
+  document.getElementById('priceTitle').textContent =
+    `${coinName(r.coinId)} · ${fmtDate(r.from)} a ${fmtDate(r.to)} · preço (escala log), colorido pela fase do dia`;
+  document.getElementById('priceChart').replaceChildren(phaseChart(
+    r.series.map(p => ({ date: p.date, value: p.price, phase: p.phase })),
+    { height: 300, log: true, yTicks: logTicks(min, max), yFormat: compactMoney }));
+  document.getElementById('legend').replaceChildren(phaseLegend());
+
+  document.getElementById('scoreChart').replaceChildren(phaseChart(
+    r.series.map(p => ({ date: p.date, value: p.score, phase: p.phase })),
+    { height: 160, min: 0, max: 100, yTicks: [0, 30, 50, 70, 100] }));
+
+  const fgPanel = document.getElementById('fgPanel');
+  fgPanel.hidden = r.fearGreed.length < 2;
+  if (!fgPanel.hidden) {
+    document.getElementById('fgChart').replaceChildren(phaseChart(
+      r.fearGreed.map(p => ({ date: p.date, value: p.value })),
+      { height: 140, min: 0, max: 100, yTicks: [0, 25, 50, 75, 100], color: '#c69026',
+        bands: [{ from: 0, to: 25, color: PHASE_COLORS.BEAR }, { from: 75, to: 100, color: PHASE_COLORS.EUFORIA }] }));
+  }
+
+  const tbody = document.getElementById('stats');
+  tbody.replaceChildren(...r.stats.filter(s => s.days > 0).map(s => statsRow(s, false)), statsRow(r.baseline, true));
+}
+
+async function init() {
+  const coins = await getJson('api/coins');
+  const ids = coins.map(c => c.coinId);
+  ids.forEach(id => select.appendChild(el('option', { value: id }, coinName(id))));
+  const wanted = new URLSearchParams(location.search).get('coin');
+  select.value = ids.includes(wanted) ? wanted : (ids.includes('bitcoin') ? 'bitcoin' : ids[0]);
+  select.addEventListener('change', () => {
+    history.replaceState(null, '', `?coin=${encodeURIComponent(select.value)}`);
+    load(select.value);
+  });
+  if (select.value) load(select.value);
+}
+
+init();
+</script>
+</body>
+</html>

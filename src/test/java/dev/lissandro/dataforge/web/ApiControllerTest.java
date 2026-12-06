@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.hasSize;
@@ -13,7 +14,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Sobe a aplicação inteira com a fonte demo (sem internet). */
-@SpringBootTest(properties = {"dataforge.source=demo", "dataforge.coins=bitcoin,ethereum,solana"})
+@SpringBootTest
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 class ApiControllerTest {
 
@@ -57,7 +59,41 @@ class ApiControllerTest {
     }
 
     @Test
-    void servesDashboard() throws Exception {
+    void coinsCarryPhaseHistory() throws Exception {
+        mvc.perform(get("/api/coins/bitcoin"))
+                .andExpect(jsonPath("$.phaseSince").exists())
+                .andExpect(jsonPath("$.scoreChange30d").isNumber());
+    }
+
+    @Test
+    void historyEndpointsReturnBackfilledDays() throws Exception {
+        mvc.perform(get("/api/coins/bitcoin/history?days=30"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(org.hamcrest.Matchers.greaterThanOrEqualTo(29))))
+                .andExpect(jsonPath("$[0].score").isNumber());
+        mvc.perform(get("/api/overview/history?days=30"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].coins").value(3));
+    }
+
+    @Test
+    void backtestCoversWholeHistory() throws Exception {
+        mvc.perform(get("/api/backtest/bitcoin"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.from").value(org.hamcrest.Matchers.startsWith("2018-")))
+                .andExpect(jsonPath("$.stats", hasSize(5)))
+                .andExpect(jsonPath("$.baseline.share").value(1.0));
+        mvc.perform(get("/api/backtest/nao-existe")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void cycleIsOffInTests() throws Exception {
+        mvc.perform(get("/api/overview")).andExpect(jsonPath("$.cycle").doesNotExist());
+    }
+
+    @Test
+    void servesPages() throws Exception {
         mvc.perform(get("/index.html")).andExpect(status().isOk());
+        mvc.perform(get("/backtest.html")).andExpect(status().isOk());
     }
 }

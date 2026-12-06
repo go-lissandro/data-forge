@@ -1,0 +1,35 @@
+# Data Forge + Postgres. Suba com:  docker compose up -d   e abra http://localhost:8080
+services:
+  app:
+    build: .
+    image: data-forge:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/dataforge
+      SPRING_DATASOURCE_USERNAME: dataforge
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-dataforge}
+      DATAFORGE_SOURCE: ${DATAFORGE_SOURCE:-binance}
+      COINGECKO_API_KEY: ${COINGECKO_API_KEY:-}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dataforge
+      POSTGRES_USER: dataforge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dataforge}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dataforge"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
