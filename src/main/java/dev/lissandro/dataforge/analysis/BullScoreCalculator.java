@@ -10,17 +10,30 @@ import java.util.Locale;
 /**
  * Calcula o Bull Score (0 a 100) e a fase do ciclo a partir do histórico diário.
  *
+ * <p>Versão 2 da fórmula: os mesmos critérios e pesos da versão 1, mas com rampas no lugar dos
+ * degraus, para o score não travar em 0 no bear. As rampas foram escolhidas para acompanhar a
+ * versão 1 (fases iguais em 87% dos dias de 2018 a 2026, correlação 0,99), não para prever
+ * retorno: a pesquisa em docs/calibracao.md mostrou que nenhum ajuste de pesos se sustenta fora
+ * do período usado para ajustá-lo.
+ *
  * <pre>
- * Tendência  (35): preço acima da média de 200 dias (20) + média de 50 acima da de 200 (15)
- * Momentum   (25): variação de 90 dias (15) + variação de 30 dias (10), em escala linear
- * RSI 14     (20): 50–70 saudável (20) · 70–80 aquecido (12) · 40–50 neutro (10) · >80 (5) · <40 (0)
- * Máxima     (20): distância da máxima de 1 ano: até 10% (20) · 25% (14) · 50% (7) · mais (0)
+ * Tendência  (35): preço vs. média de 200 dias, rampa de -3% a +7% (20)
+ *                  + média de 50 vs. média de 200, rampa de -2% a +4% (15)
+ * Momentum   (25): variação de 90 dias, de -20% a +60% (15) + de 30 dias, de -10% a +20% (10)
+ * RSI 14     (20): rampa de 0 a 10 entre RSI 30 e 50, mais 10 pontos numa rampa curta entre 45 e 50
+ *                  (RSI 45 = 7,5; RSI 50 = 20); fica em 20 até 70 e cai até 5 em 85 (sobrecompra)
+ * Máxima     (20): distância da máxima de 1 ano: até 10% (20) · 25% (14) · 50% (7) · 80% ou mais (0),
+ *                  com interpolação linear entre os pontos
  * </pre>
  */
 @Component
 public class BullScoreCalculator {
 
     public static final int MIN_HISTORY = 200;
+    /** Versão da fórmula; gravada no histórico para recalcular dias calculados com outra versão. */
+    public static final int FORMULA_VERSION = 2;
+    /** RSI abaixo disso = sobrevenda extrema (zona de extremo, ver backtest). */
+    public static final double EXTREME_OVERSOLD_RSI = 25;
     private static final int CHART_DAYS = 180;
     /** Janela da "máxima do período": 1 ano. */
     private static final int HIGH_WINDOW = 365;
@@ -42,10 +55,11 @@ public class BullScoreCalculator {
         double distance200 = (price / sma200 - 1) * 100;
         boolean goldenCross = sma50 > sma200;
 
-        double trend = (price > sma200 ? 20 : 0) + (goldenCross ? 15 : 0);
+        double smaGap = (sma50 / sma200 - 1) * 100;
+        double trend = trendPoints(distance200, smaGap);
         double momentum = scale(change90, -20, 60) * 15 + scale(change30, -10, 20) * 10;
         double rsiPoints = rsiPoints(rsi);
-        double nearHigh = drawdown <= 10 ? 20 : drawdown <= 25 ? 14 : drawdown <= 50 ? 7 : 0;
+        double nearHigh = nearHighPoints(drawdown);
         int score = (int) Math.round(trend + momentum + rsiPoints + nearHigh);
 
         MarketPhase phase = phase(score, rsi, distance200);
@@ -54,7 +68,8 @@ public class BullScoreCalculator {
 
         return new CoinAnalysis(coinId, history.getLast().date(), price, sma50, sma200, rsi,
                 change30, change90, drawdown, distance200, goldenCross, score, phase,
-                new CoinAnalysis.ScoreComponents(round1(trend), round1(momentum), rsiPoints, nearHigh),
+                new CoinAnalysis.ScoreComponents(round1(trend), round1(momentum), round1(rsiPoints), round1(nearHigh)),
+                rsi < EXTREME_OVERSOLD_RSI,
                 signals, prices.subList(Math.max(0, prices.size() - CHART_DAYS), prices.size()));
     }
 
@@ -82,12 +97,29 @@ public class BullScoreCalculator {
         return MarketPhase.BULL;
     }
 
+    static double trendPoints(double distanceFromSma200, double sma50VsSma200) {
+        return scale(distanceFromSma200, -3, 7) * 20 + scale(sma50VsSma200, -2, 4) * 15;
+    }
+
     static double rsiPoints(double rsi) {
-        if (rsi > 80) return 5;
-        if (rsi > 70) return 12;
+        if (rsi > 70) return 20 - scale(rsi, 70, 85) * 15;
         if (rsi >= 50) return 20;
-        if (rsi >= 40) return 10;
-        return 0;
+        return scale(rsi, 30, 50) * 10 + (rsi >= 45 ? scale(rsi, 45, 50) * 10 : 0);
+    }
+
+    static double nearHighPoints(double drawdown) {
+        return interpolate(drawdown, new double[]{10, 25, 50, 80}, new double[]{20, 14, 7, 0});
+    }
+
+    /** Interpolação linear por partes; fora da faixa, usa o valor da ponta. */
+    static double interpolate(double x, double[] xs, double[] ys) {
+        if (x <= xs[0]) return ys[0];
+        for (int i = 1; i < xs.length; i++) {
+            if (x <= xs[i]) {
+                return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1]);
+            }
+        }
+        return ys[ys.length - 1];
     }
 
     /** Cruzamento das médias nos últimos 30 dias: +1 cruz dourada, -1 cruz da morte, 0 nenhum. */
@@ -112,6 +144,7 @@ public class BullScoreCalculator {
                 : "Média de 50 dias abaixo da de 200 (tendência de baixa)");
         if (rsi > 80) s.add(fmt("RSI %.0f: muito sobrecomprado", rsi));
         else if (rsi > 70) s.add(fmt("RSI %.0f: aquecido", rsi));
+        else if (rsi < EXTREME_OVERSOLD_RSI) s.add(fmt("RSI %.0f: sobrevenda extrema", rsi));
         else if (rsi < 30) s.add(fmt("RSI %.0f: sobrevendido", rsi));
         else s.add(fmt("RSI %.0f: neutro", rsi));
         s.add(fmt("%+.1f%% em 30 dias, %+.1f%% em 90 dias", change30, change90));

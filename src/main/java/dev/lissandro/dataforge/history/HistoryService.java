@@ -36,16 +36,21 @@ public class HistoryService {
     }
 
     /**
-     * Grava o score de hoje. Na primeira vez que vê a moeda, também calcula e grava os scores dos
-     * dias anteriores (backfill), para o histórico já começar cheio.
+     * Grava o score de hoje. Na primeira vez que vê a moeda, ou quando a fórmula do score mudou de
+     * versão, também calcula e grava os scores dos dias anteriores (backfill). Registros de versões
+     * antigas são apagados antes, para o histórico não misturar fórmulas.
      */
     @Transactional
     public void record(CoinAnalysis analysis, List<PricePoint> priceHistory) {
         String coin = analysis.coinId();
-        if (properties.backfillDays() > 0 && repository.countByCoinId(coin) < properties.backfillDays() / 2) {
+        int version = BullScoreCalculator.FORMULA_VERSION;
+        if (properties.backfillDays() > 0
+                && repository.countByCoinIdAndFormulaVersion(coin, version) < properties.backfillDays() / 2) {
+            int removed = repository.deleteOutdated(coin, version);
             List<ScorePoint> past = calculator.scoreSeries(coin, priceHistory, properties.backfillDays());
             upsertAll(coin, past);
-            log.info("Histórico de {} preenchido com {} dias", coin, past.size());
+            log.info("Histórico de {} preenchido com {} dias (fórmula v{}; {} registros antigos removidos)",
+                    coin, past.size(), version, removed);
         }
         upsertAll(coin, List.of(ScorePoint.of(analysis)));
     }

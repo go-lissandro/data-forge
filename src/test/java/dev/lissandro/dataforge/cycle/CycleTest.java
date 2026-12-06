@@ -61,7 +61,18 @@ class CycleTest {
     void readingsForExtremeFear() {
         assertThat(CycleService.readings(8, 15.0, 54.7, null))
                 .containsExactly(
-                        "Medo extremo: em ciclos passados, períodos assim ficaram perto de fundos, mas podem durar meses",
+                        "Medo extremo (15 ou menos): zona de extremo. No histórico desde 2018, o que veio depois variou muito; veja o backtest",
                         "Dominância do BTC em 54,7%");
+        assertThat(CycleService.readings(20, 20.0, null, null)).containsExactly("Medo extremo: o mercado está muito pessimista");
+    }
+
+    @Test
+    void snapshotFlagsExtremeFear() {
+        LocalDate today = LocalDate.of(2026, 12, 6);
+        CycleRecord r = new CycleRecord(today);
+        r.setFearGreed(15, "Extreme Fear");
+        assertThat(CycleService.snapshot(List.of(r), today).extremeFear()).isTrue();
+        r.setFearGreed(16, "Extreme Fear");
+        assertThat(CycleService.snapshot(List.of(r), today).extremeFear()).isFalse();
     }
 }

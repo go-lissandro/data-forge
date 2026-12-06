@@ -50,11 +50,13 @@ public class CycleService {
             failures.add("Fear & Greed: " + e.getMessage());
         }
         try {
-            double dominance = client.btcDominance();
             LocalDate today = LocalDate.now(clock);
             CycleRecord r = repository.findById(today).orElseGet(() -> new CycleRecord(today));
-            r.setBtcDominance(dominance);
-            repository.save(r);
+            // uma vez por dia basta, e poupa o limite de requisições da CoinGecko grátis
+            if (r.getBtcDominance() == null) {
+                r.setBtcDominance(client.btcDominance());
+                repository.save(r);
+            }
         } catch (RuntimeException e) {
             log.warn("Dominância do BTC indisponível: {}", e.getMessage());
             failures.add("Dominância do BTC: " + e.getMessage());
@@ -107,17 +109,18 @@ public class CycleService {
         Integer fg = lastFg == null ? null : lastFg.getFearGreed();
         Double dom = lastDom == null ? null : lastDom.getBtcDominance();
         return new CycleSnapshot(today, fg, lastFg == null ? null : translate(lastFg.getFearGreedLabel()),
-                fgAvg, dom, domChange, readings(fg, fgAvg, dom, domChange));
+                fgAvg, dom, domChange, fg != null && fg <= 15, readings(fg, fgAvg, dom, domChange));
     }
 
     static List<String> readings(Integer fg, Double fgAvg, Double dom, Double domChange) {
         List<String> r = new ArrayList<>();
         if (fg != null) {
-            if (fg <= 20) r.add("Medo extremo: em ciclos passados, períodos assim ficaram perto de fundos, mas podem durar meses");
-            else if (fg <= 40) r.add("Medo: o mercado ainda está desconfiado");
-            else if (fg < 60) r.add("Sentimento neutro");
-            else if (fg < 80) r.add("Ganância: o otimismo está crescendo");
-            else r.add("Ganância extrema: em ciclos passados, sinal comum perto de topos");
+            if (fg <= 15) r.add("Medo extremo (15 ou menos): zona de extremo. No histórico desde 2018, o que veio depois variou muito; veja o backtest");
+            else if (fg <= 25) r.add("Medo extremo: o mercado está muito pessimista");
+            else if (fg <= 45) r.add("Medo: o mercado ainda está desconfiado");
+            else if (fg < 55) r.add("Sentimento neutro");
+            else if (fg < 75) r.add("Ganância: o otimismo está crescendo");
+            else r.add("Ganância extrema: o mercado está muito otimista");
             if (fgAvg != null && Math.abs(fg - fgAvg) >= 15) {
                 r.add(fmt("Fear & Greed %s da média de 30 dias (%.0f)", fg > fgAvg ? "bem acima" : "bem abaixo", fgAvg));
             }

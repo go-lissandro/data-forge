@@ -88,6 +88,45 @@ class BullScoreCalculatorTest {
     }
 
     @Test
+    void rampsMatchVersion1AtTheOldSteps() {
+        // tendência: bem acima das médias = 35; bem abaixo = 0; perto delas, gradual
+        assertThat(BullScoreCalculator.trendPoints(10, 5)).isEqualTo(35);
+        assertThat(BullScoreCalculator.trendPoints(-10, -5)).isZero();
+        assertThat(BullScoreCalculator.trendPoints(2, 1)).isEqualTo(10 + 7.5);
+        // RSI: 20 na zona saudável; 10 em 45; cai na sobrecompra; 0 abaixo de 30
+        assertThat(BullScoreCalculator.rsiPoints(60)).isEqualTo(20);
+        assertThat(BullScoreCalculator.rsiPoints(45)).isEqualTo(7.5);
+        assertThat(BullScoreCalculator.rsiPoints(50)).isEqualTo(20);
+        assertThat(BullScoreCalculator.rsiPoints(85)).isEqualTo(5);
+        assertThat(BullScoreCalculator.rsiPoints(25)).isZero();
+        // máxima: mesmos pontos da versão 1 nos degraus antigos, com interpolação entre eles
+        assertThat(BullScoreCalculator.nearHighPoints(5)).isEqualTo(20);
+        assertThat(BullScoreCalculator.nearHighPoints(25)).isEqualTo(14);
+        assertThat(BullScoreCalculator.nearHighPoints(50)).isEqualTo(7);
+        assertThat(BullScoreCalculator.nearHighPoints(65)).isEqualTo(3.5);
+        assertThat(BullScoreCalculator.nearHighPoints(90)).isZero();
+    }
+
+    @Test
+    void deepBearsAreNoLongerAllZero() {
+        // duas quedas: uma de ~45% e outra de ~75% no ano; a pior deve ter score menor, e nenhuma 0 fixo
+        CoinAnalysis mild = calculator.analyze("mild", series(365, d -> d < 250 ? 100 : 100 - (d - 250) * 0.4));
+        CoinAnalysis harsh = calculator.analyze("harsh", series(365, d -> d < 250 ? 100 : 100 - (d - 250) * 0.65));
+        assertThat(mild.phase()).isEqualTo(MarketPhase.BEAR);
+        assertThat(harsh.phase()).isEqualTo(MarketPhase.BEAR);
+        assertThat(mild.score()).isGreaterThan(harsh.score());
+    }
+
+    @Test
+    void flagsExtremeOversold() {
+        CoinAnalysis crash = calculator.analyze("crash", series(365, d -> d < 340 ? 100 : 100 * Math.pow(0.97, d - 340)));
+        assertThat(crash.rsi14()).isLessThan(25);
+        assertThat(crash.extremeOversold()).isTrue();
+        assertThat(crash.signals()).anyMatch(s -> s.contains("sobrevenda extrema"));
+        assertThat(calculator.analyze("up", series(365, BullScoreCalculatorTest::steadyUptrend)).extremeOversold()).isFalse();
+    }
+
+    @Test
     void phaseThresholds() {
         assertThat(BullScoreCalculator.phase(29, 50, 0)).isEqualTo(MarketPhase.BEAR);
         assertThat(BullScoreCalculator.phase(30, 50, 0)).isEqualTo(MarketPhase.ACUMULACAO);

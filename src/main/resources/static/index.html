@@ -41,8 +41,9 @@
   <section class="grid" id="coins"></section>
 
   <footer>
-    Bull Score (0–100) = tendência (35) + momentum (25) + RSI (20) + distância da máxima de 1 ano (20).
-    Indicador técnico para estudo, não é recomendação de investimento.
+    Bull Score v2 (0–100) = tendência (35) + momentum (25) + RSI (20) + distância da máxima de 1 ano (20).
+    Ele descreve a tendência; o backtest mostra que não prevê o retorno. Indicador para estudo,
+    não é recomendação de investimento.
   </footer>
 </main>
 
@@ -86,6 +87,13 @@ function renderCoin(c) {
   }
   top.append(left, right);
   card.appendChild(top);
+  if (c.extremeOversold) {
+    const z = el('div', { class: 'extreme' });
+    z.appendChild(el('strong', {}, 'Zona de extremo: '));
+    z.appendChild(document.createTextNode(`RSI ${Math.round(c.rsi14)}, sobrevenda extrema. `));
+    z.appendChild(el('a', { href: `backtest.html?coin=${encodeURIComponent(c.coinId)}#extremos` }, 'O que veio depois no passado →'));
+    card.appendChild(z);
+  }
   card.appendChild(sparkline(c.history, color));
   const bars = el('div', { class: 'bars' });
   bars.appendChild(bar('Tendência', c.components.trend, 35, color));
@@ -126,6 +134,12 @@ function renderCycle(cycle, marketHistory) {
     p.appendChild(el('div', { class: 'big', style: `color:${fearGreedColor(cycle.fearGreed)}` }, cycle.fearGreed));
     p.appendChild(el('div', { class: 'sub' }, cycle.fearGreedLabel +
       (cycle.fearGreedAvg30d !== null ? ` · média 30 dias: ${Math.round(cycle.fearGreedAvg30d)}` : '')));
+    if (cycle.extremeFear) {
+      const z = el('div', { class: 'extreme' });
+      z.appendChild(el('strong', {}, 'Zona de extremo. '));
+      z.appendChild(el('a', { href: 'backtest.html?coin=bitcoin#extremos' }, 'Histórico →'));
+      p.appendChild(z);
+    }
     section.appendChild(p);
   }
   if (cycle.btcDominance !== null) {

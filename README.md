@@ -39,7 +39,7 @@ DATAFORGE_SOURCE=demo DATAFORGE_CYCLE=false mvn spring-boot:run
 | Página / recurso | O que mostra |
 |---|---|
 | **Hoje** (`/`) | score médio e fase do mercado, evolução do score médio em 1 ano, Fear & Greed, dominância do BTC, e um cartão por moeda com score, fase, desde quando está nela e variação em 30 dias |
-| **Backtest** (`/backtest.html`) | preço desde 2018 colorido pela fase de cada dia, score diário, Fear & Greed diário e o que o preço fez nos 30/90/180 dias seguintes a cada fase |
+| **Backtest** (`/backtest.html`) | preço desde 2018 colorido pela fase de cada dia, score e Fear & Greed diários, o que o preço fez depois de cada fase (no período todo e separado em 2018–2022 e 2023+), zonas de extremo com o número de episódios, e a consistência dos sinais entre as 10 moedas |
 
 ### Fontes de dados
 
@@ -49,35 +49,37 @@ DATAFORGE_SOURCE=demo DATAFORGE_CYCLE=false mvn spring-boot:run
 | CoinGecko | dominância do BTC; opcionalmente preços (`DATAFORGE_SOURCE=coingecko`, plano grátis limitado a 365 dias e poucas requisições) | opcional (`COINGECKO_API_KEY`) |
 | alternative.me | índice Fear & Greed, histórico desde 2018 | não precisa |
 
-## Bull Score
+## Bull Score (fórmula v2)
 
 | Critério | Pontos | Como conta |
 |---|---|---|
-| Tendência | 35 | preço acima da média de 200 dias (20) + média de 50 acima da de 200 (15) |
-| Momentum | 25 | variação de 90 dias (15, de -20% a +60%) + de 30 dias (10, de -10% a +20%) |
-| RSI 14 | 20 | 50–70 saudável (20) · 70–80 aquecido (12) · 40–50 (10) · acima de 80 (5) · abaixo de 40 (0) |
-| Perto da máxima | 20 | até 10% abaixo da máxima de 1 ano (20) · até 25% (14) · até 50% (7) · mais (0) |
+| Tendência | 35 | preço vs. média de 200 dias, rampa de −3% a +7% (20) + média de 50 vs. de 200, rampa de −2% a +4% (15) |
+| Momentum | 25 | variação de 90 dias (15, de −20% a +60%) + de 30 dias (10, de −10% a +20%) |
+| RSI 14 | 20 | 0 abaixo de 30, sobe até 20 em 50, fica em 20 até 70 e cai até 5 em 85 (sobrecompra) |
+| Perto da máxima | 20 | até 10% abaixo da máxima de 1 ano (20) · 25% (14) · 50% (7) · 80% ou mais (0), interpolado |
 
 **Fases:** Bear (< 30) · Acumulação (30–49) · Bull inicial (50–69) · Bull (≥ 70).
 Vira **Euforia** quando o RSI passa de 80 e o preço está mais de 60% acima da média de 200 dias.
 
+**Zonas de extremo:** RSI abaixo de 25 (por moeda) e Fear & Greed 15 ou menos (mercado) são
+marcados no painel, com link para o que veio depois deles no passado. Não entram no score.
+
 ## O que o backtest mostrou
 
-Bitcoin, março de 2018 a dezembro de 2026 (3.200 dias), retorno médio nos 90 dias seguintes:
+O score **descreve bem a tendência** (marcou Bear em 2018 e 2022, Bull em 2020–21 e 2023–25), mas
+**não prevê o retorno**. Testando BTC e ETH até 2022, BTC e ETH de 2023 em diante e as outras 8
+moedas separadamente, nenhum indicador nem combinação de pesos apontou na mesma direção nos três
+grupos. Na tabela de consistência do app, dias de Bull ganham de um dia qualquer em 4 de 10 moedas,
+e dias de Bear em 5 de 10: cara ou coroa.
 
-| Fase | % do tempo | Retorno em 90 dias | Subiu em 90 dias |
-|---|---|---|---|
-| Bear | 34% | +6,4% | 48% |
-| Acumulação | 15% | +15,7% | 55% |
-| Bull inicial | 13% | +16,6% | 63% |
-| Bull | 37% | +18,3% | 56% |
-| Euforia | 1% | +61,1% | 83% |
-| **Qualquer dia** | 100% | **+14,0%** | 54% |
+O único sinal que ficou acima da média nos três grupos foi o RSI abaixo de 25, mas com só ~15
+episódios desde 2018, e as moedas caem juntas nos mesmos crashes. Por isso ele aparece como zona
+de extremo, com o tamanho da amostra à vista, e não entra no score.
 
-Leitura honesta: o score **descreve bem a tendência** (marcou Bear em 2018 e 2022, Bull em 2020–21
-e 2023–25), mas **prevê pouco**. Depois de dias em Bull o retorno foi só um pouco acima da média,
-e os melhores pontos de compra (fundos de dez/2018 e nov/2022) tinham score 0. É o atraso típico
-de indicadores de tendência. "Euforia" teve poucos dias (30), cedo demais para concluir algo.
+A pesquisa completa, com os números e os scripts para reproduzir, está em
+[docs/calibracao.md](docs/calibracao.md).
+
+![Backtest](docs/backtest.png)
 
 ## API
 
@@ -89,7 +91,8 @@ de indicadores de tendência. "Euforia" teve poucos dias (30), cedo demais para 
 | GET | `/api/coins/{id}` | uma moeda (ex.: `bitcoin`) |
 | GET | `/api/coins/{id}/history?days=365` | score guardado da moeda por dia |
 | GET | `/api/cycle/history?days=365` | Fear & Greed e dominância por dia |
-| GET | `/api/backtest/{id}` | score de cada dia desde 2018 e estatísticas por fase |
+| GET | `/api/backtest/{id}` | score de cada dia desde 2018, estatísticas por fase e por período, zonas de extremo |
+| GET | `/api/backtest/consistency` | retorno a mais de cada sinal em cada moeda, comparado a um dia qualquer |
 | POST | `/api/refresh` | atualiza agora |
 | GET | `/actuator/health` | saúde da aplicação (para o deploy) |
 
@@ -136,9 +139,11 @@ src/main/java/dev/lissandro/dataforge/
 ├── service/    atualização agendada e visão geral
 └── web/        API REST
 src/main/resources/static/   painéis (Hoje e Backtest)
+research/                     scripts em Python da pesquisa de calibração
+docs/calibracao.md            resultado da pesquisa
 ```
 
 ## Próximos passos
 
 - Alertas no Telegram quando uma moeda muda de fase (a planejar)
-- Calibrar o score com o backtest: hoje ele zera em bear profundo e perde resolução nos fundos
+- Refazer a pesquisa de calibração quando houver mais um ciclo completo de dados

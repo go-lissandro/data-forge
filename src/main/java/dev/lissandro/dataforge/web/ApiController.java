@@ -2,6 +2,7 @@ package dev.lissandro.dataforge.web;
 
 import dev.lissandro.dataforge.backtest.BacktestResult;
 import dev.lissandro.dataforge.backtest.BacktestService;
+import dev.lissandro.dataforge.backtest.ConsistencyReport;
 import dev.lissandro.dataforge.cycle.CycleRecord;
 import dev.lissandro.dataforge.cycle.CycleService;
 import dev.lissandro.dataforge.history.HistoryService;
@@ -76,6 +77,12 @@ public class ApiController {
     @GetMapping("/cycle/history")
     public List<CycleRecord> cycleHistory(@RequestParam(defaultValue = "365") int days) {
         return cycle.history(since(days));
+    }
+
+    /** Para cada sinal, se ele foi melhor que um dia qualquer em cada moeda (roda o backtest de todas). */
+    @GetMapping("/backtest/consistency")
+    public ConsistencyReport consistency() {
+        return backtest.consistency();
     }
 
     /** Score de todos os dias desde 2017 (ou desde que a moeda existe) e o que o preço fez depois de cada fase. */

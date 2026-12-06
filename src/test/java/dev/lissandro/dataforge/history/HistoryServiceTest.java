@@ -55,6 +55,20 @@ class HistoryServiceTest {
     }
 
     @Test
+    void recordsFromAnOldFormulaAreRecomputed() {
+        // registro "antigo": versão nula, como os gravados antes do campo existir
+        ScoreRecord old = new ScoreRecord("teste", new ScorePoint(today.minusDays(500), 1, 0, MarketPhase.BEAR, 0, 0, 0));
+        org.springframework.test.util.ReflectionTestUtils.setField(old, "formulaVersion", null);
+        repository.save(old);
+
+        List<PricePoint> prices = uptrend(400);
+        history.record(calculator.analyze("teste", prices), prices);
+
+        assertThat(repository.findByCoinIdAndDate("teste", today.minusDays(500))).isEmpty();
+        assertThat(repository.countByCoinIdAndFormulaVersion("teste", BullScoreCalculator.FORMULA_VERSION)).isEqualTo(61);
+    }
+
+    @Test
     void marketAverageGroupsByDay() {
         ScorePoint p1 = new ScorePoint(today, 1, 20, MarketPhase.BEAR, 40, -10, 30);
         ScorePoint p2 = new ScorePoint(today, 1, 60, MarketPhase.BULL_INICIAL, 55, 10, 5);

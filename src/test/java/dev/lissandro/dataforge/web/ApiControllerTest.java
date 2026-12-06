@@ -82,8 +82,23 @@ class ApiControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.from").value(org.hamcrest.Matchers.startsWith("2018-")))
                 .andExpect(jsonPath("$.stats", hasSize(5)))
-                .andExpect(jsonPath("$.baseline.share").value(1.0));
+                .andExpect(jsonPath("$.baseline.share").value(1.0))
+                .andExpect(jsonPath("$.formulaVersion").value(2))
+                .andExpect(jsonPath("$.periods", hasSize(2)))
+                .andExpect(jsonPath("$.periods[1].label").value("2023 em diante"))
+                .andExpect(jsonPath("$.extremes[0].code").value("RSI_LT_25"))
+                .andExpect(jsonPath("$.stats[0].median90d").exists());
         mvc.perform(get("/api/backtest/nao-existe")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void consistencyCoversAllCoinsAndSignals() throws Exception {
+        mvc.perform(get("/api/backtest/consistency"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.coins", hasSize(3)))
+                .andExpect(jsonPath("$.rows", hasSize(4)))
+                .andExpect(jsonPath("$.rows[0].code").value("BULL"))
+                .andExpect(jsonPath("$.rows[0].excess90d", hasSize(3)));
     }
 
     @Test

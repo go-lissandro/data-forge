@@ -69,3 +69,5 @@ select { background: var(--card); color: var(--text); border: 1px solid var(--li
 .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin: 8px 0 0; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 .note { color: var(--muted); font-size: 13px; }
+.extreme { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; font-size: 13px; background: #2a1f2c; border: 1px solid #4a2d4d; color: #e4b5e7; }
+.extreme a { color: #e4b5e7; text-decoration: underline; }

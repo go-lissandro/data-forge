@@ -8,6 +8,7 @@ import java.util.List;
  *
  * @param score      Bull Score de 0 a 100
  * @param components quanto cada critério contribuiu para o score
+ * @param extremeOversold RSI abaixo de 25 (zona de extremo; o backtest mostra o histórico dela)
  * @param signals    leitura em português dos pontos principais
  * @param history    últimos preços, para o gráfico do painel
  */
@@ -26,6 +27,7 @@ public record CoinAnalysis(
         int score,
         MarketPhase phase,
         ScoreComponents components,
+        boolean extremeOversold,
         List<String> signals,
         List<Double> history) {
 

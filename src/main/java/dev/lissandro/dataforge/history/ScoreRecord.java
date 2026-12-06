@@ -1,5 +1,6 @@
 package dev.lissandro.dataforge.history;
 
+import dev.lissandro.dataforge.analysis.BullScoreCalculator;
 import dev.lissandro.dataforge.analysis.MarketPhase;
 import dev.lissandro.dataforge.analysis.ScorePoint;
 import jakarta.persistence.Column;
@@ -43,6 +44,9 @@ public class ScoreRecord {
     private double distanceFromSma200;
     private double drawdownFromHigh;
 
+    /** Versão da fórmula do score que gerou este registro (null = versão 1, antes deste campo existir). */
+    private Integer formulaVersion;
+
     protected ScoreRecord() {
     }
 
@@ -59,6 +63,7 @@ public class ScoreRecord {
         this.rsi14 = p.rsi14();
         this.distanceFromSma200 = p.distanceFromSma200();
         this.drawdownFromHigh = p.drawdownFromHigh();
+        this.formulaVersion = BullScoreCalculator.FORMULA_VERSION;
     }
 
     public String getCoinId() { return coinId; }
@@ -69,4 +74,5 @@ public class ScoreRecord {
     public double getRsi14() { return rsi14; }
     public double getDistanceFromSma200() { return distanceFromSma200; }
     public double getDrawdownFromHigh() { return drawdownFromHigh; }
+    public Integer getFormulaVersion() { return formulaVersion; }
 }

@@ -32,11 +32,10 @@
     </div>
 
     <div class="panel" style="margin-top:16px">
-      <h3>O que o preço fez depois de cada fase</h3>
+      <h3>O que o preço fez depois de cada fase · período todo</h3>
       <p class="note" style="margin:0 0 12px">
-        Retorno médio a partir de cada dia em que a moeda estava na fase. Compare com a última linha,
-        que é a média de todos os dias (comprar num dia qualquer). Uma fase só "prevê" algo se ficar
-        claramente acima ou abaixo dela.
+        Retorno mediano a partir de cada dia em que a moeda estava na fase. Compare com a última linha,
+        a mediana de todos os dias (comprar num dia qualquer).
       </p>
       <table class="stats">
         <thead><tr>
@@ -46,11 +45,52 @@
         <tbody id="stats"></tbody>
       </table>
     </div>
+
+    <div class="panel" style="margin-top:16px">
+      <h3>O padrão se repete? · mesmas estatísticas em dois períodos</h3>
+      <p class="note" style="margin:0 0 12px">
+        Um padrão real deveria aparecer nos dois períodos. A pesquisa de calibração usou só 2018–2022
+        (de BTC e ETH); 2023 em diante é dado que ela não viu. Retorno mediano em 90 dias.
+      </p>
+      <table class="stats">
+        <thead><tr id="periodHead"><th>Fase</th></tr></thead>
+        <tbody id="periodStats"></tbody>
+      </table>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <h3 id="extremos">Zonas de extremo · o que veio depois</h3>
+      <p class="note" style="margin:0 0 12px">
+        "Episódios" é o tamanho real da amostra: dias seguidos, ou com menos de 30 dias de intervalo,
+        contam como um só. Com poucos episódios, qualquer resultado pode ser sorte.
+        "A mais" = retorno mediano em 90 dias depois da zona, menos o de um dia qualquer.
+      </p>
+      <table class="stats">
+        <thead><tr id="extremeHead">
+          <th>Zona</th><th>Dias</th><th>Episódios</th><th>90 dias</th><th>180 dias</th><th>Subiu em 90d</th><th>A mais (90d)</th>
+        </tr></thead>
+        <tbody id="extremes"></tbody>
+      </table>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <h3>Consistência entre as moedas · retorno a mais em 90 dias, comparado a um dia qualquer da própria moeda</h3>
+      <p class="note" style="margin:0 0 12px">
+        Um sinal útil deveria ganhar de um dia qualquer na maioria das moedas. Atenção: as moedas
+        caem e sobem juntas, então acertar em várias moedas não equivale a várias confirmações
+        independentes. "–" = menos de 20 dias com o sinal.
+      </p>
+      <div style="overflow-x:auto"><table class="stats">
+        <thead><tr id="consHead"><th>Sinal</th></tr></thead>
+        <tbody id="consistency"><tr><td class="note">Calculando o backtest das outras moedas…</td></tr></tbody>
+      </table></div>
+    </div>
   </section>
 
   <footer>
     O score de cada dia usa só os preços até aquele dia, sem olhar o futuro. A Binance tem dados
     desde agosto de 2017 e o score precisa de 200 dias, então o backtest começa em março de 2018.
+    A pesquisa que definiu a fórmula está em docs/calibracao.md no repositório.
     Resultados passados não garantem nada sobre o futuro.
   </footer>
 </main>
@@ -71,10 +111,95 @@ function statsRow(s, isBaseline) {
   tr.appendChild(name);
   tr.appendChild(el('td', {}, s.days));
   tr.appendChild(el('td', {}, `${(s.share * 100).toFixed(0)}%`));
-  [s.avgReturn30d, s.avgReturn90d, s.avgReturn180d].forEach(v => tr.appendChild(el('td', {}, fmtPct(v))));
+  [s.median30d, s.median90d, s.median180d].forEach(v => tr.appendChild(el('td', {}, fmtPct(v))));
   tr.appendChild(el('td', {}, s.positive90d === null ? '–' : `${Math.round(s.positive90d * 100)}%`));
   tr.appendChild(el('td', {}, fmtPct(s.worst90d)));
   return tr;
+}
+
+function phaseCell(phase) {
+  const td = el('td');
+  td.appendChild(el('i', { style: `display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:${PHASE_COLORS[phase]}` }));
+  td.appendChild(document.createTextNode(PHASE_LABELS[phase]));
+  return td;
+}
+
+function excessCell(v) {
+  return el('td', { class: v === null || v === undefined ? '' : v > 0 ? 'delta-up' : 'delta-down' }, fmtPct(v));
+}
+
+function renderPeriods(periods) {
+  const head = document.getElementById('periodHead');
+  head.replaceChildren(el('th', {}, 'Fase'));
+  periods.forEach(p => {
+    head.appendChild(el('th', {}, `${p.label} · dias`));
+    head.appendChild(el('th', {}, `${p.label} · 90d`));
+  });
+  const rows = Object.keys(PHASE_LABELS).map(phase => {
+    const tr = el('tr');
+    tr.appendChild(phaseCell(phase));
+    periods.forEach(p => {
+      const st = p.stats.find(x => x.phase === phase);
+      tr.appendChild(el('td', {}, st.days));
+      tr.appendChild(el('td', {}, fmtPct(st.median90d)));
+    });
+    return tr;
+  });
+  const base = el('tr', { class: 'baseline' });
+  base.appendChild(el('td', {}, 'Todos os dias'));
+  periods.forEach(p => {
+    base.appendChild(el('td', {}, p.baseline.days));
+    base.appendChild(el('td', {}, fmtPct(p.baseline.median90d)));
+  });
+  document.getElementById('periodStats').replaceChildren(...rows, base);
+}
+
+function renderExtremes(extremes) {
+  const periodLabels = extremes.length ? extremes[0].byPeriod.map(b => b.label) : [];
+  const head = document.getElementById('extremeHead');
+  head.querySelectorAll('.dyn').forEach(n => n.remove());
+  periodLabels.forEach(l => head.appendChild(el('th', { class: 'dyn' }, `A mais · ${l}`)));
+  const rows = extremes.map(e => {
+    const tr = el('tr');
+    tr.appendChild(el('td', {}, e.label));
+    tr.appendChild(el('td', {}, e.days));
+    tr.appendChild(el('td', {}, e.episodes));
+    tr.appendChild(el('td', {}, fmtPct(e.median90d)));
+    tr.appendChild(el('td', {}, fmtPct(e.median180d)));
+    tr.appendChild(el('td', {}, e.positive90d === null ? '–' : `${Math.round(e.positive90d * 100)}%`));
+    tr.appendChild(excessCell(e.excess90d));
+    e.byPeriod.forEach(b => {
+      const td = excessCell(b.excess90d);
+      td.title = `${b.days} dias em ${b.episodes} episódios`;
+      td.textContent += ` (${b.episodes} ep.)`;
+      tr.appendChild(td);
+    });
+    return tr;
+  });
+  document.getElementById('extremes').replaceChildren(...rows);
+}
+
+async function loadConsistency() {
+  const body = document.getElementById('consistency');
+  let r;
+  try {
+    r = await getJson('api/backtest/consistency');
+  } catch (e) {
+    body.replaceChildren(el('tr', {}, ''));
+    body.firstChild.appendChild(el('td', { class: 'note' }, `Não foi possível calcular: ${e.message}`));
+    return;
+  }
+  const head = document.getElementById('consHead');
+  head.replaceChildren(el('th', {}, 'Sinal'));
+  r.coins.forEach(c => head.appendChild(el('th', {}, coinName(c))));
+  head.appendChild(el('th', {}, 'Ganhou em'));
+  body.replaceChildren(...r.rows.map(row => {
+    const tr = el('tr');
+    tr.appendChild(el('td', {}, row.label));
+    row.excess90d.forEach(v => tr.appendChild(excessCell(v)));
+    tr.appendChild(el('td', {}, `${row.coinsPositive} de ${row.coinsWithData}`));
+    return tr;
+  }));
 }
 
 function logTicks(min, max) {
@@ -136,6 +261,8 @@ async function load(coinId) {
 
   const tbody = document.getElementById('stats');
   tbody.replaceChildren(...r.stats.filter(s => s.days > 0).map(s => statsRow(s, false)), statsRow(r.baseline, true));
+  renderPeriods(r.periods);
+  renderExtremes(r.extremes);
 }
 
 async function init() {
@@ -148,7 +275,8 @@ async function init() {
     history.replaceState(null, '', `?coin=${encodeURIComponent(select.value)}`);
     load(select.value);
   });
-  if (select.value) load(select.value);
+  if (select.value) await load(select.value);
+  loadConsistency();
 }
 
 init();
