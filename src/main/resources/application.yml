@@ -1,0 +1,27 @@
+server:
+  port: 8080
+
+dataforge:
+  # coingecko = preços reais (precisa de internet) | demo = dados simulados
+  source: ${DATAFORGE_SOURCE:coingecko}
+  vs-currency: usd
+  history-days: 365
+  coins:
+    - bitcoin
+    - ethereum
+    - solana
+    - binancecoin
+    - ripple
+    - cardano
+    - avalanche-2
+    - chainlink
+    - dogecoin
+    - sui
+  # atualiza a cada 6 horas (dados diários não mudam muito mais rápido que isso)
+  refresh-cron: "0 0 */6 * * *"
+  coingecko:
+    base-url: https://api.coingecko.com/api/v3
+    # opcional: chave grátis do plano Demo (coingecko.com/api) para limites maiores
+    api-key: ${COINGECKO_API_KEY:}
+    # o plano grátis aceita poucas requisições por minuto; pausa entre moedas
+    pause-millis: 2500
