@@ -16,6 +16,7 @@ import dev.lissandro.dataforge.market.PricePoint;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -44,17 +45,20 @@ public class AnalysisService {
     private final CycleService cycle;
     private final DataForgeProperties properties;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     private volatile Snapshot snapshot = new Snapshot(List.of(), List.of(), null, null, null);
 
     public AnalysisService(MarketDataSource source, BullScoreCalculator calculator, HistoryService history,
-                           CycleService cycle, DataForgeProperties properties, Clock clock) {
+                           CycleService cycle, DataForgeProperties properties, Clock clock,
+                           ApplicationEventPublisher events) {
         this.source = source;
         this.calculator = calculator;
         this.history = history;
         this.cycle = cycle;
         this.properties = properties;
         this.clock = clock;
+        this.events = events;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -110,7 +114,9 @@ public class AnalysisService {
         Integer marketChange = marketScoreChange(today);
         snapshot = new Snapshot(List.copyOf(reports), List.copyOf(failures), Instant.now(clock), marketChange, cycleNow);
         log.info("Data Forge atualizado ({}): {} moedas, {} falhas", source.name(), reports.size(), failures.size());
-        return overview();
+        MarketOverview overview = overview();
+        events.publishEvent(new MarketRefreshed(snapshot.reports(), overview, reports.size() == coins.size()));
+        return overview;
     }
 
     private CoinReport report(CoinAnalysis a, LocalDate today) {

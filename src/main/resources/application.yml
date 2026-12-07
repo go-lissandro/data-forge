@@ -32,6 +32,12 @@ dataforge:
   history-days: 600
   backfill-days: 365
   cycle-enabled: ${DATAFORGE_CYCLE:true}
+  # alertas no Telegram: desligados enquanto o token e o chat id não forem definidos
+  telegram:
+    bot-token: ${TELEGRAM_BOT_TOKEN:}
+    chat-id: ${TELEGRAM_CHAT_ID:}
+    public-url: ${DATAFORGE_PUBLIC_URL:}
+    digest-cron: "0 0 9 * * *"   # horário de Brasília
   coins:
     - { id: bitcoin,     symbol: BTCUSDT }
     - { id: ethereum,    symbol: ETHUSDT }

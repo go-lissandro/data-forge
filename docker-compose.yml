@@ -12,6 +12,9 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-dataforge}
       DATAFORGE_SOURCE: ${DATAFORGE_SOURCE:-binance}
       COINGECKO_API_KEY: ${COINGECKO_API_KEY:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      DATAFORGE_PUBLIC_URL: ${DATAFORGE_PUBLIC_URL:-}
     depends_on:
       db:
         condition: service_healthy

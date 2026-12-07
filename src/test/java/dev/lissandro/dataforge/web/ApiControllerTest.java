@@ -111,4 +111,12 @@ class ApiControllerTest {
         mvc.perform(get("/index.html")).andExpect(status().isOk());
         mvc.perform(get("/backtest.html")).andExpect(status().isOk());
     }
+
+    @Test
+    void alertsAreOffWithoutTelegramConfig() throws Exception {
+        mvc.perform(get("/api/alerts")).andExpect(jsonPath("$.enabled").value(false));
+        mvc.perform(post("/api/alerts/test"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("TELEGRAM_BOT_TOKEN")));
+    }
 }

@@ -13,7 +13,7 @@
 
     <groupId>dev.lissandro</groupId>
     <artifactId>data-forge</artifactId>
-    <version>0.3.0</version>
+    <version>0.4.0</version>
     <name>Data Forge</name>
     <description>Termômetro do bull market: indicadores de ciclo e Bull Score para criptomoedas</description>
 

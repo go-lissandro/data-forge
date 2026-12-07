@@ -1,5 +1,6 @@
 package dev.lissandro.dataforge.web;
 
+import dev.lissandro.dataforge.alert.AlertService;
 import dev.lissandro.dataforge.backtest.BacktestResult;
 import dev.lissandro.dataforge.backtest.BacktestService;
 import dev.lissandro.dataforge.backtest.ConsistencyReport;
@@ -33,10 +34,12 @@ public class ApiController {
     private final HistoryService history;
     private final CycleService cycle;
     private final BacktestService backtest;
+    private final AlertService alerts;
     private final Clock clock;
 
     public ApiController(AnalysisService analysis, HistoryService history, CycleService cycle,
-                         BacktestService backtest, Clock clock) {
+                         BacktestService backtest, AlertService alerts, Clock clock) {
+        this.alerts = alerts;
         this.analysis = analysis;
         this.history = history;
         this.cycle = cycle;
@@ -99,5 +102,23 @@ public class ApiController {
 
     private LocalDate since(int days) {
         return LocalDate.now(clock).minusDays(Math.max(1, Math.min(days, MAX_DAYS)));
+    }
+
+    /** Se os alertas no Telegram estão configurados. */
+    @GetMapping("/alerts")
+    public java.util.Map<String, Object> alertsStatus() {
+        return java.util.Map.of("enabled", alerts.enabled());
+    }
+
+    /** Manda uma mensagem de teste para o Telegram (no máximo uma por minuto). */
+    @PostMapping("/alerts/test")
+    public ResponseEntity<java.util.Map<String, Object>> testAlert() {
+        try {
+            alerts.sendTest();
+            return ResponseEntity.ok(java.util.Map.of("sent", true));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(alerts.enabled() ? 502 : 409)
+                    .body(java.util.Map.of("sent", false, "error", String.valueOf(e.getMessage())));
+        }
     }
 }

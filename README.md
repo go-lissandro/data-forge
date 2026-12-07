@@ -5,7 +5,7 @@
 Termômetro do bull market em Java. Busca o histórico diário de preços de criptomoedas, calcula
 indicadores clássicos de ciclo e dá a cada moeda um **Bull Score de 0 a 100** e uma **fase do
 mercado**. Guarda o histórico, mostra Fear & Greed e dominância do BTC, e tem um **backtest** que
-mede como o score se comportou desde 2018.
+mede como o score se comportou desde 2018. Avisa no **Telegram** quando algo importante muda.
 
 ![Painel](docs/painel.png)
 
@@ -39,6 +39,7 @@ DATAFORGE_SOURCE=demo DATAFORGE_CYCLE=false mvn spring-boot:run
 | Página / recurso | O que mostra |
 |---|---|
 | **Hoje** (`/`) | score médio e fase do mercado, evolução do score médio em 1 ano, Fear & Greed, dominância do BTC, e um cartão por moeda com score, fase, desde quando está nela e variação em 30 dias |
+| **Alertas no Telegram** | mudança de fase (moeda ou mercado), cruzamento das médias, zonas de extremo e um resumo diário às 9h |
 | **Backtest** (`/backtest.html`) | preço desde 2018 colorido pela fase de cada dia, score e Fear & Greed diários, o que o preço fez depois de cada fase (no período todo e separado em 2018–2022 e 2023+), zonas de extremo com o número de episódios, e a consistência dos sinais entre as 10 moedas |
 
 ### Fontes de dados
@@ -81,6 +82,63 @@ A pesquisa completa, com os números e os scripts para reproduzir, está em
 
 ![Backtest](docs/backtest.png)
 
+## Alertas no Telegram
+
+O bot manda dois tipos de mensagem:
+
+**Na hora**, depois de cada atualização (a cada 6 horas):
+
+| Alerta | Quando |
+|---|---|
+| Mudança de fase de uma moeda | a fase nova aparece em 2 atualizações seguidas (uma moeda oscilando perto de um limite não gera alertas em sequência) |
+| Mudança de fase do mercado | igual, pelo score médio; só conta quando todas as moedas foram analisadas |
+| Cruz dourada / cruz da morte | a média de 50 dias cruza a de 200, também confirmado em 2 atualizações |
+| Zona de extremo de uma moeda | o RSI cai abaixo de 25; só avisa de novo depois de o RSI voltar acima de 30 |
+| Zona de extremo do mercado | o Fear & Greed chega a 15 ou menos; só avisa de novo depois de passar de 25 |
+
+```
+🔵 Solana: Bear market → Acumulação · score 35 · RSI 48 · preço -18,0% vs. média de 200 dias
+```
+
+**Resumo diário** às 9h (horário de Brasília):
+
+```
+☀️ Data Forge · 07/12
+
+🔴 Mercado: Bear market · score médio 6 (-35 em 30 dias)
+Fear & Greed 6 (Medo extremo) · dominância do BTC 54,4%
+
+💪 Mais fortes: Chainlink 13 · Bitcoin 7 · Avalanche 7
+🥶 Mais fracas: Cardano 3 · Ripple 3 · Sui 4
+🟣 Zonas de extremo: Fear & Greed (6)
+```
+
+O que já foi avisado fica guardado no banco (tabela `alert_state`), então reiniciar não repete
+alertas. Na primeira execução o bot só registra a situação atual, sem avisar. Se o envio falhar,
+os mesmos alertas são tentados de novo na atualização seguinte.
+
+### Como configurar
+
+1. No Telegram, abra o **@BotFather**, mande `/newbot` e siga os passos. Ele devolve o **token**
+   do bot (algo como `123456789:AAH...`). Guarde como segredo: quem tem o token controla o bot.
+2. Abra uma conversa com o seu bot novo e mande qualquer mensagem (o bot só pode escrever para
+   quem já falou com ele).
+3. Descubra o seu **chat id**: abra `https://api.telegram.org/bot<TOKEN>/getUpdates` no navegador
+   e procure `"chat":{"id":...}`. Para um grupo, adicione o bot ao grupo, mande uma mensagem lá
+   e faça o mesmo (o id de grupo começa com `-`).
+4. Defina as variáveis e reinicie o Data Forge:
+
+   ```bash
+   TELEGRAM_BOT_TOKEN=123456789:AAH... TELEGRAM_CHAT_ID=987654321 mvn spring-boot:run
+   ```
+
+   No `docker compose`, coloque `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` no arquivo `.env`.
+5. Teste: `curl -X POST http://localhost:8080/api/alerts/test`. A mensagem "Data Forge
+   conectado" deve chegar.
+
+Opcional: `DATAFORGE_PUBLIC_URL` (o endereço onde o painel está publicado) adiciona um link
+"Abrir painel" em cada mensagem.
+
 ## API
 
 | Método | Caminho | O que faz |
@@ -94,6 +152,8 @@ A pesquisa completa, com os números e os scripts para reproduzir, está em
 | GET | `/api/backtest/{id}` | score de cada dia desde 2018, estatísticas por fase e por período, zonas de extremo |
 | GET | `/api/backtest/consistency` | retorno a mais de cada sinal em cada moeda, comparado a um dia qualquer |
 | POST | `/api/refresh` | atualiza agora |
+| GET | `/api/alerts` | se os alertas no Telegram estão configurados |
+| POST | `/api/alerts/test` | manda uma mensagem de teste (no máximo uma por minuto) |
 | GET | `/actuator/health` | saúde da aplicação (para o deploy) |
 
 Os dados se atualizam sozinhos a cada 6 horas.
@@ -107,6 +167,9 @@ Em `src/main/resources/application.yml`, ou por variável de ambiente:
 | `DATAFORGE_SOURCE` | `binance` | `binance`, `coingecko` ou `demo` |
 | `DATAFORGE_CYCLE` | `true` | busca Fear & Greed e dominância |
 | `COINGECKO_API_KEY` | vazio | chave grátis do plano Demo da CoinGecko |
+| `TELEGRAM_BOT_TOKEN` | vazio | token do bot; sem ele, alertas desligados |
+| `TELEGRAM_CHAT_ID` | vazio | para quem o bot manda as mensagens |
+| `DATAFORGE_PUBLIC_URL` | vazio | endereço do painel, para o link nas mensagens |
 | `SPRING_DATASOURCE_URL` | H2 em `./data` | ex.: `jdbc:postgresql://host:5432/dataforge` |
 | `SPRING_DATASOURCE_USERNAME` / `_PASSWORD` | `sa` / vazio | credenciais do banco |
 | `PORT` | `8080` | porta HTTP (Render e Railway definem sozinhos) |
@@ -136,6 +199,7 @@ src/main/java/dev/lissandro/dataforge/
 ├── history/    histórico dos scores no banco
 ├── cycle/      Fear & Greed e dominância do BTC
 ├── backtest/   score dia a dia desde 2018 e estatísticas por fase
+├── alert/      alertas e resumo diário no Telegram
 ├── service/    atualização agendada e visão geral
 └── web/        API REST
 src/main/resources/static/   painéis (Hoje e Backtest)
@@ -145,5 +209,5 @@ docs/calibracao.md            resultado da pesquisa
 
 ## Próximos passos
 
-- Alertas no Telegram quando uma moeda muda de fase (a planejar)
+- Comandos no bot do Telegram (ex.: `/score bitcoin`), se fizer falta
 - Refazer a pesquisa de calibração quando houver mais um ciclo completo de dados
