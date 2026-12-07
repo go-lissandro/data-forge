@@ -182,6 +182,11 @@ A imagem Docker roda em qualquer lugar que aceite container. Três caminhos:
 
 - **VPS (recomendado para rodar 24h):** copie o projeto e rode `docker compose up -d`. Defina
   `POSTGRES_PASSWORD` num arquivo `.env` ao lado do `docker-compose.yml`.
+- **Google Cloud grátis (e2-micro):** no Cloud Shell, rode
+  `bash <(curl -fsSL https://raw.githubusercontent.com/go-lissandro/data-forge/main/deploy/gcp.sh)`.
+  O script cria a VM dentro do Free Tier (e2-micro, us-east1, disco pd-standard de 30 GB), com
+  swap, Docker e o Data Forge com H2. O painel fica fechado e é acessado por túnel SSH, a menos
+  que você rode com `OPEN_PANEL=1`. Os comandos para configurar o Telegram aparecem no fim.
 - **Render / Railway:** crie um serviço a partir deste repositório (eles usam o `Dockerfile`) e
   um Postgres gerenciado; passe `SPRING_DATASOURCE_URL`, `_USERNAME` e `_PASSWORD`. No plano
   grátis do Render o serviço dorme sem acesso, então as atualizações automáticas param.
